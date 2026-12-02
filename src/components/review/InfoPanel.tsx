@@ -18,6 +18,8 @@ interface Props {
   onDrill: (path: string) => void;
   /** Shows the item in Finder; a failure is reported by the caller (#63). */
   onReveal: (path: string) => void;
+  /** Shown while nothing is selected. */
+  emptyHint?: string;
 }
 
 type PreviewState = { path: string; loading: boolean; result: PreviewResult | null; error: string | null };
@@ -62,13 +64,13 @@ function fmtDate(ms: number | null | undefined): string {
   return d ? `${d}（${agoJa(ms)}）` : "—";
 }
 
-export function InfoPanel({ row, home, selected, onToggle, onDrill, onReveal }: Props) {
+export function InfoPanel({ row, home, selected, onToggle, onDrill, onReveal, emptyHint }: Props) {
   const [pv, cancel, retry] = usePreview(row?.path ?? null);
   const { ruleOnly } = useGate();
   if (!row) {
     return (
       <aside className="info-panel empty-panel">
-        <p className="muted">マップの項目をクリックすると、ここに詳しい情報が出ます。</p>
+        <p className="muted">{emptyHint ?? "マップの項目をクリックすると、ここに詳しい情報が出ます。"}</p>
       </aside>
     );
   }

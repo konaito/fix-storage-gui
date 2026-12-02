@@ -27,6 +27,18 @@
   --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.18);
   --radius: 12px;
   --radius-sm: 8px;
+  /* fix-storage's category colours (src/cli-core/categories.ts), for the storage view (#101). */
+  --cat-apps: rgb(59, 130, 246);
+  --cat-developer: rgb(34, 197, 94);
+  --cat-photos: rgb(236, 72, 153);
+  --cat-movies: rgb(139, 92, 246);
+  --cat-documents: rgb(34, 211, 238);
+  --cat-music: rgb(234, 179, 8);
+  --cat-system: rgb(156, 163, 175);
+  --cat-caches: rgb(249, 115, 22);
+  --cat-trash: rgb(239, 68, 68);
+  --cat-other: rgba(142, 142, 147, 0.55);
+  --on-color: #ffffff;
   font-family: var(--font);
   font-size: 14px;
   line-height: 1.55;
@@ -568,3 +580,62 @@ button.chatgpt-button.login-cta { padding: 12px 30px; font-size: 16px; min-width
 .update-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
 @keyframes update-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .update-banner { animation: none; } }
+
+/* ---------- Storage view (#101): System Settings > General > Storage, without the grouped boxes ---------- */
+.storage-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0; height: max(200px, calc(100vh - 400px)); min-height: 200px; border-top: 1px solid var(--line); }
+@media (max-width: 1100px) { .storage-layout { grid-template-columns: minmax(0, 1fr) 270px; } }
+.storage-main { min-width: 0; min-height: 0; overflow: auto; padding: 0 20px 16px 0; outline: none; }
+.storage-layout > .info-panel { border: none; border-left: 1px solid var(--line); border-radius: 0; background: transparent; padding: 16px 0 16px 20px; }
+.storage-disk { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.storage-disk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.storage-disk-name { font-size: 14px; font-weight: 600; }
+.storage-disk-used { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.storage-bar { display: flex; height: 20px; border-radius: 6px; overflow: hidden; background: var(--bg-sunken); gap: 1px; }
+.storage-seg { display: block; height: 100%; min-width: 2px; }
+.storage-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 8px 0 0; padding: 0; font-size: 11px; color: var(--text-2); }
+.storage-legend li { display: inline-flex; align-items: center; gap: 5px; }
+.storage-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.seg-apps { background: var(--cat-apps); }
+.seg-developer { background: var(--cat-developer); }
+.seg-photos { background: var(--cat-photos); }
+.seg-movies { background: var(--cat-movies); }
+.seg-documents { background: var(--cat-documents); }
+.seg-music { background: var(--cat-music); }
+.seg-system { background: var(--cat-system); }
+.seg-caches { background: var(--cat-caches); }
+.seg-trash { background: var(--cat-trash); }
+.seg-other { background: var(--cat-other); }
+.seg-free { background: var(--bg-sunken); }
+.storage-dot.seg-free { box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+.storage-table { table-layout: fixed; }
+.storage-table th { background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
+.storage-table th:nth-child(1) { width: 34%; }
+.storage-table th:nth-child(2) { width: 30%; }
+.storage-table th:nth-child(3) { width: 12%; }
+.storage-table th:nth-child(4) { width: 12%; }
+.storage-table th:nth-child(5) { width: 12%; }
+.storage-table td { vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.storage-cat { cursor: default; }
+.storage-cat td { padding: 10px; font-size: 13px; }
+.storage-cat:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: -3px; }
+.storage-cat-name { font-weight: 550; }
+.storage-chevron { display: inline-block; vertical-align: middle; width: 6px; height: 6px; border-right: 1.5px solid var(--text-3); border-bottom: 1.5px solid var(--text-3); transform: rotate(-45deg); transition: transform 0.15s; margin: 0 10px 0 2px; }
+tbody.open .storage-chevron { transform: rotate(45deg); }
+.storage-icon { display: inline-block; vertical-align: middle; border-radius: 5px; color: var(--on-color); padding: 2px; margin: -2px 8px 0 0; }
+.storage-item td { padding: 6px 10px; font-size: 12px; }
+.storage-table .storage-item td.storage-item-name { padding-left: 44px; }
+.storage-item-name input { vertical-align: middle; margin: -2px 8px 0 0; }
+.storage-item { cursor: default; }
+.storage-table tr.storage-item.checked td { background: var(--accent-soft); }
+.storage-table tr.storage-item.focus td { background: var(--accent-soft); box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
+.storage-item:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: -3px; }
+.storage-item.locked td { color: var(--text-3); }
+.storage-table .storage-item td.storage-path { font-family: var(--mono); font-size: 11px; color: var(--text-2); }
+.storage-date { font-variant-numeric: tabular-nums; color: var(--text-2); }
+.storage-verdict { font-weight: 600; }
+.storage-verdict.safe { color: var(--ok); }
+.storage-verdict.caution { color: var(--warn); }
+.storage-verdict.keep { color: var(--keep); }
+.storage-verdict.locked, .storage-verdict.pending { color: var(--lock); }
+.storage-none { padding: 16px 0; }

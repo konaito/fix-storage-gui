@@ -8,11 +8,12 @@ import { AI_VERDICT_JA, BUCKET_JA, CATEGORY_JA, CLI_VERDICT_JA, SHARED_JA, SHARE
 import type { Row } from "../../lib/rows";
 import { selectable } from "../../safety/merge";
 import { InfoPanel } from "../review/InfoPanel";
+import { StorageView } from "../review/StorageView";
 import { Treemap } from "../review/Treemap";
 import { useFitHeight } from "../review/fit";
 import type { Target } from "./TargetStep";
 
-export type ReviewView = "map" | "list";
+export type ReviewView = "map" | "list" | "storage";
 
 interface Props {
   rows: Row[];
@@ -40,6 +41,8 @@ interface Props {
   onGoAi: () => void;
   onGoTrash: () => void;
   home: string | null;
+  /** Disk size and free space from the scan, for the storage view's bar (#101). */
+  disk: { total: number; available: number } | null;
   view: ReviewView;
   onView: (v: ReviewView) => void;
   /** Effective order: size before AI, recommended (safe first) after, unless the user picked one. */
@@ -171,6 +174,9 @@ export function ReviewStep(p: Props) {
                 <button type="button" role="radio" aria-checked={p.view === "list"} className={p.view === "list" ? "on" : ""} onClick={() => p.onView("list")}>
                   ☰ リスト
                 </button>
+                <button type="button" role="radio" aria-checked={p.view === "storage"} className={p.view === "storage" ? "on" : ""} onClick={() => p.onView("storage")}>
+                  ストレージ
+                </button>
               </div>
               <div className="segmented small" role="radiogroup" aria-label="並べ方">
                 <button type="button" role="radio" aria-checked={p.sort === "recommended"} className={p.sort === "recommended" ? "on" : ""} onClick={() => p.onSort("recommended")} title="削除していい → 注意 → 消しちゃダメ・保護 の順。グループの中はサイズ順">
@@ -200,6 +206,21 @@ export function ReviewStep(p: Props) {
             <div className="empty small-empty">
               <p className="muted">この絞り込みに当てはまる項目はありません。</p>
             </div>
+          ) : p.view === "storage" ? (
+            <StorageView
+              rows={shown}
+              allRows={p.rows}
+              disk={p.disk}
+              focus={focus}
+              onFocus={setFocus}
+              selected={p.selected}
+              onToggle={p.onToggle}
+              onDrill={p.onDrill}
+              onReveal={p.onReveal}
+              home={p.home}
+              height={mapHeight}
+              layoutRef={mapRef}
+            />
           ) : p.view === "map" ? (
             <div className="map-layout" ref={mapRef} style={mapHeight ? { height: mapHeight } : undefined}>
               <Treemap
