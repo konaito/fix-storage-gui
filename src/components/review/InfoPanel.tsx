@@ -119,7 +119,7 @@ export function InfoPanel({ row, home, selected, onToggle, onDrill, onReveal }: 
                 <div className="tiny">{row.ai.reason}</div>
               </>
             ) : (
-              <span className="muted">{row.final.locked ? "送っていません（保護対象）" : ruleOnly ? "ルールのみモード（AI 判定は使いません）" : "まだ判定していません"}</span>
+              <span className="muted">{row.final.source === "missing" ? "送っていません（見つからない）" : row.final.locked ? "送っていません（保護対象）" : ruleOnly ? "ルールのみモード（AI 判定は使いません）" : "まだ判定していません"}</span>
             )}
           </dd>
         </dl>

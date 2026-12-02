@@ -13,6 +13,7 @@ export interface CachedItem extends ScanItem {
   ai: { verdict: AiVerdict; reason: string } | null;
 }
 
+
 export interface ScanCache {
   version: number;
   /** When the scan finished. AI runs and Trash moves later keep it. */
@@ -41,7 +42,7 @@ export interface CacheSnapshot {
   ruleOnly: boolean;
 }
 
-/** Only the scan's own fields: the rules' label and the final verdict are recomputed on load. */
+/** Only the scan's own fields: the rules' label, the final verdict and `missing` are recomputed on load. */
 function scanItem(r: ScanItem): ScanItem {
   return {
     path: r.path,
@@ -73,7 +74,7 @@ const judgement = (ai: CachedItem["ai"]): AiJudgement | undefined => (ai ? { id:
 
 /** Rows for the cached list, with today's rules and the stored AI verdicts merged again. */
 export function fromCache(c: ScanCache): Row[] {
-  return c.items.map((i) => toRow(scanItem(i), judgement(i.ai)));
+  return c.items.map((i) => toRow({ ...scanItem(i), missing: !!i.missing }, judgement(i.ai)));
 }
 
 /**

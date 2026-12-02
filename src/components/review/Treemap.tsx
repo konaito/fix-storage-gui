@@ -135,7 +135,7 @@ export function Treemap({ rows, mode, focus, selected, onFocus, onToggle, onDril
                   </span>
                 ) : null
               ) : (
-                w >= 22 && h >= 22 && (
+                w >= 22 && h >= 22 && t.bucket !== "missing" && (
                   <span className="tile-lock" aria-hidden="true">
                     🔒
                   </span>
@@ -167,6 +167,12 @@ export function Treemap({ rows, mode, focus, selected, onFocus, onToggle, onDril
           <span>
             <span className="dot-mark pending" />
             {BUCKET_JA.pending}
+          </span>
+        )}
+        {rows.some((r) => r.final.source === "missing") && (
+          <span>
+            <span className="dot-mark missing" />
+            {BUCKET_JA.missing}
           </span>
         )}
         <span className="muted">面積＝サイズ・クリックで詳細・右上の○でゴミ箱の候補に追加・フォルダはダブルクリックで中へ・矢印キーで移動、Space で候補に追加</span>

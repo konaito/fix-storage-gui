@@ -163,6 +163,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 }
 .error { background: var(--danger-soft); color: var(--danger); }
 .notice { background: var(--accent-soft); color: var(--text); }
+.error > button, .notice > button { flex: none; white-space: nowrap; }
 
 /* ---------- Stepper ---------- */
 .stepper { flex: none; background: var(--bg-elev); border-bottom: 1px solid var(--line); padding: 10px 24px; container-type: inline-size; container-name: stepper; }
@@ -307,6 +308,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .stat.keep .stat-label { color: var(--keep); }
 .stat.locked .stat-label { color: var(--lock); }
 .stat.pending .stat-label { color: var(--text-2); }
+.stat.missing .stat-label { color: var(--text-2); }
 .toolbar { margin-bottom: 8px; }
 
 .table-wrap { border: 1px solid var(--line); border-radius: 10px; overflow: auto; max-height: calc(100vh - 400px); min-height: 200px; }
@@ -330,6 +332,7 @@ td.verdict { min-width: 160px; }
 .badge.caution { background: var(--warn-soft); color: var(--warn); }
 .badge.keep { background: var(--keep-soft); color: var(--keep); }
 .badge.pending { background: var(--lock-soft); color: var(--text-2); }
+.badge.missing { background: transparent; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--lock-soft); }
 
 .sel-summary strong { font-variant-numeric: tabular-nums; }
 
@@ -432,7 +435,7 @@ button.chatgpt-button.login-cta { padding: 12px 30px; font-size: 16px; min-width
 .group-box.caution { box-shadow: inset 0 0 0 2px rgba(255, 159, 10, 0.45); background: rgba(255, 159, 10, 0.06); }
 .group-box.keep, .group-box.locked { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 /* 未判定 (#12): the plain tile colour, i.e. no verdict yet. */
-.group-box.pending { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.group-box.pending, .group-box.missing { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .group-head {
   position: absolute; left: 8px; top: 2px; height: 18px; display: flex; align-items: center; gap: 6px;
   font-size: 11px; font-weight: 700; color: #fff; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -456,6 +459,7 @@ button.chatgpt-button.login-cta { padding: 12px 30px; font-size: 16px; min-width
 .tile.locked {
   background: repeating-linear-gradient(135deg, #3d4252 0 8px, #373b4a 8px 16px); color: rgba(255, 255, 255, 0.6); cursor: default;
 }
+.tile.missing { background: var(--tile); color: rgba(255, 255, 255, 0.6); cursor: default; opacity: 0.5; }
 .tile.keep, .tile.locked { filter: saturate(0.6); }
 .tile.keep:hover, .tile.locked:hover { background-color: #50566b; }
 .tile.focus { box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(10, 132, 255, 0.6); z-index: 3; }
@@ -483,6 +487,7 @@ button.chatgpt-button.login-cta { padding: 12px 30px; font-size: 16px; min-width
 .dot-mark.keep { background: var(--tile-keep); }
 .dot-mark.locked { background: repeating-linear-gradient(135deg, #8e8e93 0 3px, #636366 3px 6px); }
 .dot-mark.pending { background: var(--tile); }
+.dot-mark.missing { background: var(--tile); opacity: 0.5; }
 .ico { display: block; flex: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
 
 .info-panel {
@@ -527,6 +532,7 @@ button.chatgpt-button.login-cta { padding: 12px 30px; font-size: 16px; min-width
 .step-page.review .toolbar { margin-bottom: 10px; }
 .step-page.review .stats.tight { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .step-page.review .stats.tight.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.step-page.review .stats.tight.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .step-page.review .stats.tight .stat-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 /* Short windows: one-line explanation only, smaller cards, to give the map room. */
 @media (max-height: 760px) {

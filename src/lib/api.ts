@@ -14,6 +14,8 @@ export interface ScanItem {
   blocked: string | null;
   /** Holds a file with more than one hard link (#34), so the Trash may free less than `size`. */
   shared: boolean;
+  /** Only on the last scan's cached items (#100): nothing is at `path` any more. Not a hard block. */
+  missing?: boolean;
 }
 
 export interface ScanResult {

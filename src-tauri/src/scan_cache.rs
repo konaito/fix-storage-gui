@@ -6,8 +6,8 @@
 //!   contents, no tokens. Written atomically with 0600 permissions, like `accounts.json`.
 //! * Only typed fields are stored: anything else the window sends is dropped by serde.
 //! * Loading never trusts the stored hard block: every path is checked again with today's rules,
-//!   and items that are gone are marked so they can't be selected. Moving to the Trash checks
-//!   both again anyway (`trash.rs`).
+//!   and items that are gone are marked (`missing`) so they can't be selected. Moving to the Trash
+//!   checks both again anyway (`trash.rs`).
 
 use crate::roots::mac_roots;
 use crate::safety::Guard;
@@ -24,10 +24,6 @@ pub const VERSION: u32 = 1;
 /// A scan returns at most 400 items; this only keeps a bad caller from writing a huge file.
 const MAX_ITEMS: usize = 5000;
 const MAX_REASON_CHARS: usize = 2000;
-
-/// Reason shown for an item that existed at the cached scan but is gone now.
-pub const MISSING_REASON: &str =
-    "前回のスキャンのあとで見つからなくなりました（移動・削除された可能性）";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -56,6 +52,9 @@ pub struct CachedItem {
     pub item: ScanItem,
     #[serde(default)]
     pub ai: Option<AiVerdict>,
+    /// Set on load: nothing is at `path` any more. Not a hard block; the window shows it as "見つからない".
+    #[serde(default)]
+    pub missing: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,7 +77,7 @@ pub struct ScanCache {
 #[serde(rename_all = "camelCase")]
 pub struct Loaded {
     pub cache: ScanCache,
-    /// How many items are gone since the cached scan (marked as blocked with [`MISSING_REASON`]).
+    /// How many items are gone since the cached scan (`missing` on each).
     pub missing: usize,
 }
 
@@ -94,6 +93,8 @@ pub fn save(dir: &Path, cache: &ScanCache) -> Result<(), String> {
     }
     let mut cache = cache.clone();
     for i in &mut cache.items {
+        // Recomputed on every load.
+        i.missing = false;
         if let Some(ai) = &mut i.ai {
             if ai.reason.chars().count() > MAX_REASON_CHARS {
                 ai.reason = ai.reason.chars().take(MAX_REASON_CHARS).collect();
@@ -132,13 +133,10 @@ pub fn load(dir: &Path, home: &str) -> Option<Loaded> {
     let guard = Guard::new(home, &roots, true);
     let mut missing = 0;
     for c in &mut cache.items {
-        let i = &mut c.item;
-        i.blocked = guard.check(&i.path);
-        if fs::symlink_metadata(&i.path).is_err() {
+        c.item.blocked = guard.check(&c.item.path);
+        c.missing = fs::symlink_metadata(&c.item.path).is_err();
+        if c.missing {
             missing += 1;
-            if i.blocked.is_none() {
-                i.blocked = Some(MISSING_REASON.into());
-            }
         }
     }
     Some(Loaded { cache, missing })
@@ -202,13 +200,16 @@ mod tests {
                 verdict: Verdict::Safe,
                 reason: "インストーラー".into(),
             }),
+            missing: true,
         }]);
         save(&data, &c).unwrap();
         let mode = fs::metadata(data.join(FILE)).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
 
         let l = load(&data, &h).expect("cache");
+        // A stale `missing` from the window is never stored; load sets it from the disk.
         assert_eq!(l.missing, 0);
+        assert!(!l.cache.items[0].missing);
         assert_eq!(l.cache.scanned_at_ms, c.scanned_at_ms);
         assert_eq!(l.cache.target, Target::Mac);
         assert_eq!(l.cache.denied, c.denied);
@@ -241,10 +242,12 @@ mod tests {
                         verdict: Verdict::Safe,
                         reason: "edited".into(),
                     }),
+                    missing: false,
                 },
                 CachedItem {
                     item: item(&gone.to_string_lossy(), None),
                     ai: None,
+                    missing: false,
                 },
             ]),
         )
@@ -254,11 +257,11 @@ mod tests {
             l.cache.items[0].item.blocked.is_some(),
             "~/.ssh must stay blocked"
         );
+        assert!(!l.cache.items[0].missing);
         assert_eq!(l.missing, 1);
-        assert_eq!(
-            l.cache.items[1].item.blocked.as_deref(),
-            Some(MISSING_REASON)
-        );
+        // Gone is not protected: no hard block reason, only the mark.
+        assert!(l.cache.items[1].missing);
+        assert!(l.cache.items[1].item.blocked.is_none());
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -286,6 +289,7 @@ mod tests {
         let mut v = serde_json::to_value(cache(vec![CachedItem {
             item: item("/x/a", None),
             ai: None,
+            missing: false,
         }]))
         .unwrap();
         v["secret"] = serde_json::json!("token");

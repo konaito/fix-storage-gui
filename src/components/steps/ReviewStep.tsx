@@ -157,7 +157,7 @@ export function ReviewStep(p: Props) {
               </ul>
             </details>
           )}
-          <div className={`stats tight ${sum.pending.count > 0 ? "six" : ""}`}>
+          <div className={`stats tight ${["", "six", "seven"][(sum.pending.count > 0 ? 1 : 0) + (sum.missing.count > 0 ? 1 : 0)]}`}>
             <button type="button" className={`stat ${filter === "all" ? "on" : ""}`} onClick={() => setFilter("all")}>
               <span className="stat-label">見つかった項目</span>
               <span className="stat-line">
@@ -165,7 +165,7 @@ export function ReviewStep(p: Props) {
                 <span className="stat-sub">{formatBytes(sum.all.size)}</span>
               </span>
             </button>
-            {(["safe", "caution", "keep", "locked", "pending"] as const).filter((b) => b !== "pending" || sum.pending.count > 0).map((b) => (
+            {(["safe", "caution", "keep", "locked", "pending", "missing"] as const).filter((b) => (b !== "pending" && b !== "missing") || sum[b].count > 0).map((b) => (
               <button type="button" key={b} className={`stat ${b} ${filter === b ? "on" : ""}`} onClick={() => setFilter(b)}>
                 <span className="stat-label">{BUCKET_JA[b]}</span>
                 <span className="stat-line">
@@ -271,7 +271,7 @@ export function ReviewStep(p: Props) {
                         </td>
                         <td className="name">
                           <div className="name-main">
-                            <span aria-hidden="true">{r.final.locked ? "🔒" : r.dir ? "📁" : "📄"}</span> {r.name}
+                            <span aria-hidden="true">{r.final.locked && r.final.source !== "missing" ? "🔒" : r.dir ? "📁" : "📄"}</span> {r.name}
                           </div>
                           <div className="muted tiny path">
                             <span className="cat">{CATEGORY_JA[r.category]}</span>

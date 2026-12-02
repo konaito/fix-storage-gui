@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ScanItem } from "../src/lib/api";
 import { isoDateTime } from "../src/lib/format";
-import { toRow, withAi } from "../src/lib/rows";
+import { forDisplay, toRow, withAi } from "../src/lib/rows";
+import { sourceJa, verdictJa } from "../src/lib/labels";
+import { bucketOf, summarize } from "../src/flow/progress";
 import { CACHE_VERSION, carryAi, fromCache, latestOnly, toCache, type ScanCache } from "../src/lib/scanCache";
 import { selectable } from "../src/safety/merge";
 
@@ -54,12 +56,24 @@ describe("scan cache (#100)", () => {
     expect(back[1].final).toEqual(rows[1].final);
   });
 
-  it("an item Rust marked as gone or blocked can't be selected, whatever the AI said", () => {
-    const c = toCache(snapshot([toRow(item(), { id: "i0", verdict: "safe", reason: "r" })]));
-    c.items[0].blocked = "前回のスキャンのあとで見つからなくなりました（移動・削除された可能性）";
-    const [row] = fromCache(c);
-    expect(row.final.locked).toBe(true);
-    expect(selectable(row.final)).toBe(false);
+  it("a gone item can't be selected and counts as missing, not as protected (#100)", () => {
+    const c = toCache(snapshot([toRow(item(), { id: "i0", verdict: "safe", reason: "r" }), toRow(item({ path: "/Users/a/.ssh/id_rsa", name: "id_rsa", blocked: "SSH の鍵" }))]));
+    expect(c.items.every((i) => !("missing" in i))).toBe(true);
+    c.items[0].missing = true;
+    const [gone, key] = fromCache(c);
+    expect(gone.final).toMatchObject({ locked: true, source: "missing" });
+    expect(selectable(gone.final)).toBe(false);
+    expect(verdictJa(gone.final)).toBe("見つからない");
+    expect(sourceJa(gone.final)).toBe("前回のスキャン後");
+    expect(bucketOf(gone.final)).toBe("missing");
+    // Stays "missing" through an AI verdict and the AI-required display.
+    expect(withAi(gone, { id: "x", verdict: "safe", reason: "r" }).final.source).toBe("missing");
+    expect(forDisplay(gone, true).final.source).toBe("missing");
+    const sum = summarize([gone, key]);
+    expect(sum.missing).toEqual({ count: 1, size: gone.size });
+    expect(sum.locked).toEqual({ count: 1, size: key.size });
+    // Saving again does not carry the mark: the next load checks the disk.
+    expect("missing" in toCache(snapshot([gone])).items[0]).toBe(false);
   });
 
   it("a new scan keeps verdicts for the same path and kind only", () => {
