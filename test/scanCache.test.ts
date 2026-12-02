@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ScanItem } from "../src/lib/api";
 import { isoDateTime } from "../src/lib/format";
 import { toRow, withAi } from "../src/lib/rows";
-import { CACHE_VERSION, carryAi, fromCache, toCache, type ScanCache } from "../src/lib/scanCache";
+import { CACHE_VERSION, carryAi, fromCache, latestOnly, toCache, type ScanCache } from "../src/lib/scanCache";
 import { selectable } from "../src/safety/merge";
 
 function item(over: Partial<ScanItem> = {}): ScanItem {
@@ -76,6 +76,34 @@ describe("scan cache (#100)", () => {
     expect(next[0].final).toEqual(withAi(toRow(item({ size: 200 })), prev[0].ai).final);
     expect(next[1].ai).toBeUndefined();
     expect(next[2].ai).toBeUndefined();
+  });
+
+  it("going back up after a drill-down keeps the verdicts of the list kept before it", () => {
+    const top = [toRow(item(), { id: "i0", verdict: "safe", reason: "top" })];
+    const drilled = [toRow(item({ path: "/Users/a/Downloads/sub/x.zip", name: "x.zip" }))];
+    // The list on screen is the subfolder's; the kept rows are the top-level list (App passes both).
+    const back = carryAi([toRow(item())], [...top, ...drilled]);
+    expect(back[0].ai?.reason).toBe("top");
+    expect(carryAi([toRow(item())], drilled)[0].ai).toBeUndefined();
+  });
+
+  it("saves one at a time, skipping to the newest snapshot waiting", async () => {
+    const written: number[] = [];
+    let release: () => void = () => {};
+    const save = latestOnly(async (v: number) => {
+      written.push(v);
+      if (v === 1) await new Promise<void>((r) => (release = r));
+    });
+    const first = save(1);
+    void save(2);
+    const last = save(3);
+    expect(written).toEqual([1]);
+    release();
+    await first;
+    await last;
+    expect(written).toEqual([1, 3]);
+    await save(4);
+    expect(written).toEqual([1, 3, 4]);
   });
 
   it("shows the scan time as local date and time", () => {

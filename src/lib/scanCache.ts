@@ -87,3 +87,30 @@ export function carryAi(next: Row[], prev: Row[]): Row[] {
     return old && old.dir === r.dir && !r.ai ? withAi(r, old.ai) : r;
   });
 }
+
+/**
+ * Saves one cache at a time, and only the newest one waiting: AI batches can finish close together,
+ * and an older snapshot must not be written after a newer one.
+ */
+export function latestOnly<T>(save: (v: T) => Promise<void>, onError: (e: unknown) => void = () => {}): (v: T) => Promise<void> {
+  let pending: { v: T } | null = null;
+  let running: Promise<void> | null = null;
+  return (v: T) => {
+    pending = { v };
+    if (!running) {
+      running = (async () => {
+        while (pending) {
+          const next = pending.v;
+          pending = null;
+          try {
+            await save(next);
+          } catch (e) {
+            onError(e);
+          }
+        }
+        running = null;
+      })();
+    }
+    return running;
+  };
+}

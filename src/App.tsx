@@ -27,12 +27,13 @@ import { api, isSiwcError, type EnvInfo, type Model, type ScanProgress, type Tra
 import { describeError, revealFailedJa } from "./lib/errors";
 import { formatBytes } from "./lib/format";
 import { aiSendTargets, forDisplay, toRow, withAi, type Row } from "./lib/rows";
-import { carryAi, fromCache, toCache } from "./lib/scanCache";
+import { carryAi, fromCache, latestOnly, toCache } from "./lib/scanCache";
 import { selectable } from "./safety/merge";
 import { UpdateCheckButton } from "./components/UpdateBanner";
 import { getUpdateState, setUpdateBlocked, updateBlocksWork, useUpdateState } from "./lib/updater";
 
 const PROVIDER: JudgeProvider = chatGptProvider;
+const saveCache = latestOnly(api.scanCacheSave, (e) => console.warn("scan cache:", e));
 const BATCH = 25;
 
 export default function App() {
@@ -82,6 +83,9 @@ export default function App() {
   const [scanMeta, setScanMeta] = useState<{ at: number; minSize: number; keep: boolean } | null>(null);
   // Set while the list is the last launch's result ("前回のスキャン"); a new scan clears it.
   const [cached, setCached] = useState<{ at: number; missing: number } | null>(null);
+  // The rows last kept for the next launch. A scan after "中を見る" → "上のフォルダへ" takes their AI verdicts from here,
+  // since the list on screen then holds only the subfolder's rows.
+  const keptRows = useRef<Row[]>([]);
   const [reviewView, setReviewView] = useState<ReviewView>("map");
   const [sortChoice, setSortChoice] = useState<SortMode | null>(null);
   // After the AI has judged the list, go back to the default order (recommended: safe first).
@@ -184,7 +188,8 @@ export default function App() {
   useEffect(() => {
     if (!scanMeta?.keep || !flow.hasScan || flow.busy === "scan") return;
     const cache = toCache({ scannedAtMs: scanMeta.at, target: scanned, minSize: scanMeta.minSize, rows, denied, disk, ruleOnly: flow.ruleOnly });
-    api.scanCacheSave(cache).catch((e) => console.warn("scan cache:", e));
+    keptRows.current = rows;
+    void saveCache(cache);
   }, [scanMeta, flow.hasScan, flow.busy, flow.ruleOnly, rows, scanned, denied, disk]);
 
   // Refresh the model list whenever the active account changes.
@@ -254,7 +259,7 @@ export default function App() {
       // Items the AI already judged keep their verdict, so the next run only sends new ones (#100).
       const next = carryAi(
         res.items.map((i) => toRow(i)),
-        rows,
+        [...keptRows.current, ...rows],
       );
       const sendable = next.filter((r) => !r.final.locked && !r.ai).length;
       setRows(next);

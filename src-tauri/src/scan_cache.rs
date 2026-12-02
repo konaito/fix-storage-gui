@@ -16,6 +16,7 @@ use crate::siwc::store::write_private;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
+use std::sync::Mutex;
 
 pub const FILE: &str = "scan-cache.json";
 /// Bump when the stored shape changes; other versions read as "no cache".
@@ -81,6 +82,9 @@ pub struct Loaded {
     pub missing: usize,
 }
 
+/// One save at a time: `write_private` names its temporary file after the process id only.
+static SAVE_LOCK: Mutex<()> = Mutex::new(());
+
 pub fn save(dir: &Path, cache: &ScanCache) -> Result<(), String> {
     if cache.version != VERSION {
         return Err(format!("スキャン結果の形式が違います（{}）", cache.version));
@@ -97,6 +101,7 @@ pub fn save(dir: &Path, cache: &ScanCache) -> Result<(), String> {
         }
     }
     let body = serde_json::to_vec(&cache).map_err(|e| e.to_string())?;
+    let _guard = SAVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     write_private(&dir.join(FILE), &body)
         .map_err(|e| format!("前回のスキャン結果を保存できません: {e}"))
 }
