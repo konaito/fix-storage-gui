@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { CategoryId } from "../../cli-core/categories";
 import { bucketOf } from "../../flow/progress";
 import { categoryTotals, diskBar, rowsByCategory, type SegmentKey } from "../../flow/storage";
@@ -54,16 +54,21 @@ export function StorageView(p: Props) {
     if (opening && first) p.onFocus(first.path);
   }
 
-  // Cmd+A selects this view's text only, not the header, the step bar or the detail panel.
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "a" || e.altKey || e.shiftKey) return;
-    const t = e.target as HTMLElement;
-    if (t instanceof HTMLInputElement && t.type !== "checkbox") return;
-    if (t instanceof HTMLTextAreaElement || t.isContentEditable) return;
-    if (!textRef.current) return;
-    e.preventDefault();
-    window.getSelection()?.selectAllChildren(textRef.current);
-  }
+  // While this view is shown, Cmd+A selects its text only (the bar and the table), not the header,
+  // the step bar or the detail panel. Text fields and dialogs keep their own Cmd+A.
+  useEffect(() => {
+    function onKeyDown(e: globalThis.KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "a") return;
+      const t = e.target instanceof HTMLElement ? e.target : null;
+      if (t && ((t instanceof HTMLInputElement && t.type !== "checkbox" && t.type !== "radio") || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable)) return;
+      if (t?.closest("[role=dialog]") || document.querySelector("[role=dialog]")) return;
+      if (!textRef.current) return;
+      e.preventDefault();
+      window.getSelection()?.selectAllChildren(textRef.current);
+    }
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, []);
 
   const diskLabel = p.disk
     ? `使用済み: ${formatBytes(bar.used)} / ${formatBytes(bar.total)}（空き ${formatBytes(bar.free ?? 0)}）`
@@ -71,7 +76,7 @@ export function StorageView(p: Props) {
 
   return (
     <div className="storage-layout" ref={p.layoutRef} style={p.height ? { height: p.height } : undefined}>
-      <div className="storage-main" ref={textRef} tabIndex={-1} onKeyDown={onKeyDown} aria-label="ストレージ">
+      <div className="storage-main" ref={textRef} tabIndex={-1} aria-label="ストレージ">
         <div className="storage-disk">
           <div className="storage-disk-head">
             <span className="storage-disk-name">起動ディスク</span>
@@ -145,7 +150,6 @@ export function StorageView(p: Props) {
                         tabIndex={0}
                         aria-selected={r.path === p.focus}
                         onClick={() => p.onFocus(r.path)}
-                        onDoubleClick={() => r.dir && p.onDrill(r.path)}
                         onKeyDown={(e) => {
                           if (e.target !== e.currentTarget) return;
                           if (e.key === "Enter") p.onFocus(r.path);
