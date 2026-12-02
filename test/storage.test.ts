@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CategoryId } from "../src/cli-core/categories";
 import { categoryTotals, diskBar, rowsByCategory } from "../src/flow/storage";
+import { nameBreaks } from "../src/lib/format";
 
 const GB = 1e9;
 const row = (category: CategoryId, size: number, path = `/x/${category}/${size}`) => ({ category, size, path });
@@ -77,5 +78,19 @@ describe("diskBar", () => {
       ["other", 0],
       ["free", 1],
     ]);
+  });
+});
+
+describe("nameBreaks", () => {
+  it("cuts a file name after each separator and keeps every character", () => {
+    const name = "ubuntu-24.04-desktop-arm64.iso";
+    const parts = nameBreaks(name);
+    expect(parts).toEqual(["ubuntu-", "24.", "04-", "desktop-", "arm64.", "iso"]);
+    expect(parts.join("")).toBe(name);
+  });
+  it("leaves a name without separators whole", () => {
+    expect(nameBreaks("DerivedData")).toEqual(["DerivedData"]);
+    expect(nameBreaks(".npm")).toEqual([".", "npm"]);
+    expect(nameBreaks("my_file name.txt").join("")).toBe("my_file name.txt");
   });
 });

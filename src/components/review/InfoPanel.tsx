@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api, type PreviewResult } from "../../lib/api";
 import { describeError } from "../../lib/errors";
-import { agoJa, formatBytes, isoDate } from "../../lib/format";
+import { agoJa, formatBytes, isoDate, nameBreaks } from "../../lib/format";
 import { kindLabel, locationParts } from "../../lib/kind";
 import { AI_VERDICT_JA, CATEGORY_JA, CLI_VERDICT_JA, SHARED_NOTE_JA, sourceJa, verdictClass, verdictJa, whyNotSelectable } from "../../lib/labels";
 import type { Row } from "../../lib/rows";
@@ -85,7 +85,14 @@ export function InfoPanel({ row, home, selected, onToggle, onDrill, onReveal, em
       <header className="info-head">
         <div className="info-icon">{thumb ? <img src={thumb} alt="" /> : <ItemIcon name={row.name} dir={row.dir} size={48} muted={!can} />}</div>
         <div className="info-title">
-          <div className="info-name">{row.name}</div>
+          <div className="info-name" title={row.name}>
+            {nameBreaks(row.name).map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 && <wbr />}
+                {part}
+              </Fragment>
+            ))}
+          </div>
           <div className="info-size">{formatBytes(row.size)}</div>
           <div className="muted tiny">変更日: {fmtDate(row.modifiedMs)}</div>
         </div>

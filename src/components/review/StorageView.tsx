@@ -159,7 +159,7 @@ export function StorageView(p: Props) {
                           }
                         }}
                       >
-                        <td className="storage-item-name">
+                        <td className="storage-item-name" title={r.name}>
                           <input
                             type="checkbox"
                             aria-label={`${r.name} を選択`}
