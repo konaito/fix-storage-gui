@@ -27,6 +27,7 @@ import { api, isSiwcError, type EnvInfo, type Model, type ScanProgress, type Tra
 import { describeError, revealFailedJa } from "./lib/errors";
 import { formatBytes } from "./lib/format";
 import { aiSendTargets, forDisplay, toRow, withAi, type Row } from "./lib/rows";
+import { carryAi, fromCache, toCache } from "./lib/scanCache";
 import { selectable } from "./safety/merge";
 import { UpdateCheckButton } from "./components/UpdateBanner";
 import { getUpdateState, setUpdateBlocked, updateBlocksWork, useUpdateState } from "./lib/updater";
@@ -76,6 +77,11 @@ export default function App() {
   const [partial, setPartial] = useState(false);
   const [disk, setDisk] = useState<{ total: number; available: number } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // The scan the list came from, kept for the next launch (#100). Only a finished scan of the chosen target is kept,
+  // not a folder opened with "中を見る" or a cancelled scan, so those don't replace a good result.
+  const [scanMeta, setScanMeta] = useState<{ at: number; minSize: number; keep: boolean } | null>(null);
+  // Set while the list is the last launch's result ("前回のスキャン"); a new scan clears it.
+  const [cached, setCached] = useState<{ at: number; missing: number } | null>(null);
   const [reviewView, setReviewView] = useState<ReviewView>("map");
   const [sortChoice, setSortChoice] = useState<SortMode | null>(null);
   // After the AI has judged the list, go back to the default order (recommended: safe first).
@@ -148,6 +154,39 @@ export default function App() {
     };
   }, []);
 
+  // Show the last scan's result right away, unless a scan has already started (#100).
+  useEffect(() => {
+    let live = true;
+    api
+      .scanCacheLoad()
+      .then((l) => {
+        if (!live || !l || scanIdRef.current !== 0) return;
+        const c = l.cache;
+        const restored = fromCache(c);
+        setRows(restored);
+        setDenied(c.denied);
+        setDisk(c.disk);
+        setPartial(false);
+        setScanned(c.target);
+        setTarget(c.target);
+        if (MIN_SIZES.some((m) => m.bytes === c.minSize)) setMinSize(c.minSize);
+        setScanMeta({ at: c.scannedAtMs, minSize: c.minSize, keep: true });
+        setCached({ at: c.scannedAtMs, missing: l.missing });
+        dispatch({ type: "restore", aiJudged: restored.filter((r) => r.ai).length, ruleOnly: c.ruleOnly });
+      })
+      .catch((e) => console.warn("scan cache:", e));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Keep the list for the next launch: after a scan, after each AI batch, after moving to the Trash (#100).
+  useEffect(() => {
+    if (!scanMeta?.keep || !flow.hasScan || flow.busy === "scan") return;
+    const cache = toCache({ scannedAtMs: scanMeta.at, target: scanned, minSize: scanMeta.minSize, rows, denied, disk, ruleOnly: flow.ruleOnly });
+    api.scanCacheSave(cache).catch((e) => console.warn("scan cache:", e));
+  }, [scanMeta, flow.hasScan, flow.busy, flow.ruleOnly, rows, scanned, denied, disk]);
+
   // Refresh the model list whenever the active account changes.
   useEffect(() => {
     if (planReady) void loadModels();
@@ -212,9 +251,15 @@ export default function App() {
       setHistory(after.history);
       setScanned(after.scanned);
       setTarget(after.target);
-      const next = res.items.map((i) => toRow(i));
-      const sendable = next.filter((r) => !r.final.locked).length;
+      // Items the AI already judged keep their verdict, so the next run only sends new ones (#100).
+      const next = carryAi(
+        res.items.map((i) => toRow(i)),
+        rows,
+      );
+      const sendable = next.filter((r) => !r.final.locked && !r.ai).length;
       setRows(next);
+      setScanMeta({ at: Date.now(), minSize, keep: !res.cancelled && after.history.length === 0 });
+      setCached(null);
       setDenied(res.denied);
       setDisk(res.disk);
       setPartial(res.cancelled);
@@ -222,7 +267,7 @@ export default function App() {
       setSortChoice(null);
       setAiOutcome(null);
       setAutoAi(planReady && sendable > 0);
-      dispatch({ type: "scanEnd", ok: true, aiTargets: sendable });
+      dispatch({ type: "scanEnd", ok: true, aiTargets: sendable, aiJudged: next.filter((r) => r.ai).length });
     } catch (e) {
       setError(describeError(e));
       // The history stays as it was, so "上のフォルダへ" still works (#37).
@@ -461,6 +506,7 @@ export default function App() {
           target={scanned}
           denied={denied}
           partial={partial}
+          cached={cached}
           aiDone={flow.aiDone}
           aiFirst={flow.aiFirst}
           ruleOnly={flow.ruleOnly}

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { sortRows, type SortMode } from "../../flow/order";
 import { stepNo } from "../../flow/steps";
 import { applyFilter, summarize, type Filter } from "../../flow/progress";
-import { agoJa, formatBytes, isoDate } from "../../lib/format";
+import { agoJa, formatBytes, isoDate, isoDateTime } from "../../lib/format";
 import { AI_VERDICT_JA, BUCKET_JA, CATEGORY_JA, CLI_VERDICT_JA, SHARED_JA, SHARED_NOTE_JA, sourceJa, verdictClass, verdictJa, whyNotSelectable } from "../../lib/labels";
 import type { Row } from "../../lib/rows";
 import { selectable } from "../../safety/merge";
@@ -19,6 +19,8 @@ interface Props {
   target: Target;
   denied: string[];
   partial: boolean;
+  /** The list is the last launch's result (#100): when that scan finished, and how many items are gone since. */
+  cached: { at: number; missing: number } | null;
   aiDone: boolean;
   /** The user uses AI judgement, so the list comes after the AI step (#12). */
   aiFirst: boolean;
@@ -119,6 +121,18 @@ export function ReviewStep(p: Props) {
       </div>
 
       {p.partial && <div className="notice">スキャンを途中で中止したため、途中までの結果です。</div>}
+      {p.cached && (
+        <div className="notice" role="status">
+          <span>
+            前回のスキャン（{isoDateTime(p.cached.at)}）の結果です。今のファイルとは違うことがあります。
+            {p.cached.missing > 0 && `うち ${p.cached.missing} 件は見つからなくなったため選べません。`}
+            ゴミ箱へ移す直前に、もう一度存在と保護を確かめます。
+          </span>
+          <button type="button" className="link" onClick={p.onRescan}>
+            今すぐスキャンし直す
+          </button>
+        </div>
+      )}
 
       {p.rows.length === 0 ? (
         <div className="empty">
