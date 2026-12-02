@@ -29,7 +29,7 @@ describe("labels", () => {
     expect(sourceJa(f({ source: "ai" }))).toBe("AI＋ルール");
     expect(sourceJa(f({ source: "ai" }), true)).toBe("AI");
   });
-  it("bucket names cover the verdicts plus locked and pending", () => {
-    expect(BUCKET_JA).toEqual({ safe: "削除していい", caution: "注意", keep: "消しちゃダメ", locked: "保護", pending: "未判定" });
+  it("bucket names cover the verdicts plus locked, pending and missing", () => {
+    expect(BUCKET_JA).toEqual({ safe: "削除していい", caution: "注意", keep: "消しちゃダメ", locked: "保護", pending: "未判定", missing: "見つからない" });
   });
 });

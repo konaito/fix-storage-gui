@@ -71,8 +71,13 @@ export const initialFlow: FlowState = {
 
 export type FlowEvent =
   | { type: "scanStart" }
-  /** `aiTargets`: how many items of the new list can be sent to the AI (unprotected ones). */
-  | { type: "scanEnd"; ok: boolean; aiTargets?: number }
+  /**
+   * `aiTargets`: how many items of the new list can still be sent to the AI (unprotected, not judged yet).
+   * `aiJudged`: how many already carry an AI verdict, kept from the previous list (#100).
+   */
+  | { type: "scanEnd"; ok: boolean; aiTargets?: number; aiJudged?: number }
+  /** The last scan's result was loaded at launch: open its list right away (#100). Ignored once a scan has run. */
+  | { type: "restore"; aiJudged: number; ruleOnly: boolean }
   /** Whether the user uses AI judgement changed (sign-in, plan consent, sign-out). */
   | { type: "mode"; aiFirst: boolean; aiTargets: number }
   | { type: "go"; to: StepId; selected: number }
@@ -140,10 +145,15 @@ export function flowReducer(s: FlowState, e: FlowEvent): FlowState {
         const needsAi = s.aiFirst && (e.aiTargets ?? 0) > 0;
         // Without models the AI step still opens (it says why), but the list is not locked behind it (#26).
         const ruleOnly = needsAi && s.noModels;
-        return { ...s, step: needsAi ? "ai" : "review", busy: null, hasScan: true, aiDone: false, aiSettled: !needsAi || ruleOnly, ruleOnly };
+        const aiDone = (e.aiJudged ?? 0) > 0;
+        return { ...s, step: needsAi ? "ai" : "review", busy: null, hasScan: true, aiDone, aiSettled: !needsAi || ruleOnly, ruleOnly };
       }
       return { ...s, step: s.hasScan ? (canGo({ ...s, busy: null }, "review", 0) ? "review" : "ai") : "target", busy: null };
     }
+    case "restore":
+      // The cached list opens even with items the AI has not judged ("未判定" until an AI run).
+      if (s.busy || s.hasScan) return s;
+      return { ...s, step: "review", hasScan: true, aiDone: e.aiJudged > 0, aiSettled: true, ruleOnly: e.ruleOnly };
     case "mode": {
       if (s.aiFirst === e.aiFirst) return s;
       if (!e.aiFirst) return { ...s, aiFirst: false };

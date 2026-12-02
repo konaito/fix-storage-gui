@@ -18,6 +18,15 @@ export function isoDate(ms: number | null | undefined): string | null {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
+/** YYYY-MM-DD HH:MM in local time, or null. */
+export function isoDateTime(ms: number | null | undefined): string | null {
+  const day = isoDate(ms);
+  if (day == null) return null;
+  const d = new Date(ms!);
+  const two = (x: number) => String(x).padStart(2, "0");
+  return `${day} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
 const DAY = 24 * 3600 * 1000;
 
 /** "今日", "3日前", "5か月前", "2年前". */
