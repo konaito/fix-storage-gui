@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api, type PreviewResult } from "../../lib/api";
 import { describeError } from "../../lib/errors";
-import { agoJa, formatBytes, isoDate } from "../../lib/format";
+import { agoJa, formatBytes, isoDate, nameBreaks } from "../../lib/format";
 import { kindLabel, locationParts } from "../../lib/kind";
 import { AI_VERDICT_JA, CATEGORY_JA, CLI_VERDICT_JA, SHARED_NOTE_JA, sourceJa, verdictClass, verdictJa, whyNotSelectable } from "../../lib/labels";
 import type { Row } from "../../lib/rows";
@@ -18,6 +18,8 @@ interface Props {
   onDrill: (path: string) => void;
   /** Shows the item in Finder; a failure is reported by the caller (#63). */
   onReveal: (path: string) => void;
+  /** Shown while nothing is selected. */
+  emptyHint?: string;
 }
 
 type PreviewState = { path: string; loading: boolean; result: PreviewResult | null; error: string | null };
@@ -62,13 +64,13 @@ function fmtDate(ms: number | null | undefined): string {
   return d ? `${d}（${agoJa(ms)}）` : "—";
 }
 
-export function InfoPanel({ row, home, selected, onToggle, onDrill, onReveal }: Props) {
+export function InfoPanel({ row, home, selected, onToggle, onDrill, onReveal, emptyHint }: Props) {
   const [pv, cancel, retry] = usePreview(row?.path ?? null);
   const { ruleOnly } = useGate();
   if (!row) {
     return (
       <aside className="info-panel empty-panel">
-        <p className="muted">マップの項目をクリックすると、ここに詳しい情報が出ます。</p>
+        <p className="muted">{emptyHint ?? "マップの項目をクリックすると、ここに詳しい情報が出ます。"}</p>
       </aside>
     );
   }
@@ -83,7 +85,14 @@ export function InfoPanel({ row, home, selected, onToggle, onDrill, onReveal }: 
       <header className="info-head">
         <div className="info-icon">{thumb ? <img src={thumb} alt="" /> : <ItemIcon name={row.name} dir={row.dir} size={48} muted={!can} />}</div>
         <div className="info-title">
-          <div className="info-name">{row.name}</div>
+          <div className="info-name" title={row.name}>
+            {nameBreaks(row.name).map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 && <wbr />}
+                {part}
+              </Fragment>
+            ))}
+          </div>
           <div className="info-size">{formatBytes(row.size)}</div>
           <div className="muted tiny">変更日: {fmtDate(row.modifiedMs)}</div>
         </div>

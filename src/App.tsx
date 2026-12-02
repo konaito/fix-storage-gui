@@ -534,6 +534,7 @@ export default function App() {
           onGoTrash={() => go("trash")}
           onReveal={(path) => void api.revealInFinder(path).catch((e) => setError(revealFailedJa(e)))}
           home={env?.home ?? null}
+          disk={disk}
           view={reviewView}
           onView={setReviewView}
           sort={effectiveSort(sortChoice, flow.aiDone)}

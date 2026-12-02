@@ -38,3 +38,12 @@ export function agoJa(ms: number | null | undefined, now = Date.now()): string {
   if (days < 365) return `${Math.max(1, Math.floor(days / 30.4))}か月前`;
   return `${Math.floor(days / 365)}年前`;
 }
+
+/**
+ * A file name cut after each separator (. - _ and spaces), so a long name can wrap there
+ * instead of in the middle of a word ("ubuntu-24.04-desktop-arm64.i / so").
+ */
+export function nameBreaks(name: string): string[] {
+  // No lookbehind: the build targets Safari 15.
+  return name.match(/[^.\-_ ]*[.\-_ ]|[^.\-_ ]+$/g) ?? [name];
+}
