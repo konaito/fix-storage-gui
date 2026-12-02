@@ -3,6 +3,8 @@
 
 pub mod api;
 pub mod error;
+#[cfg(all(target_os = "macos", not(debug_assertions)))]
+mod keychain;
 pub mod oauth;
 pub mod store;
 
@@ -16,6 +18,15 @@ use std::sync::Arc;
 use std::time::Duration;
 use store::{AccountMeta, Credentials, Store};
 use tokio::sync::watch;
+
+/// Folder under the app data dir for accounts, the host ID and (debug builds) tokens. The debug
+/// build (`tauri dev`) uses its own folder so it never reads or rewrites the release app's
+/// accounts (#102).
+pub const DATA_DIR: &str = if cfg!(debug_assertions) {
+    "siwc-dev"
+} else {
+    "siwc"
+};
 
 /// ChatGPT Settings → Usage (same URL as the official DevKit's CHATGPT_USAGE_URL).
 pub const USAGE_URL: &str = "https://chatgpt.com/settings/usage";
@@ -517,7 +528,10 @@ impl Siwc {
     /// `accounts.json`) mean "don't clean up"; they never mean "no accounts".
     pub fn orphan_credentials(&self) -> Result<Vec<String>, SiwcError> {
         let a = self.accounts()?;
-        let ids = store::keychain_client_ids().map_err(|e| SiwcError::new("storage", e))?;
+        let ids = self
+            .store
+            .stored_client_ids()
+            .map_err(|e| SiwcError::new("storage", e))?;
         Ok(orphan_items(&ids, &a))
     }
 
