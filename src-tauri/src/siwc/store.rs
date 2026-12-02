@@ -2,15 +2,21 @@
 //!
 //! * `host.json`      – this host's stable `ext_agent_host_id` (opaque, not a secret).
 //! * `accounts.json`  – non-secret account metadata (issued client_id, verified subject, email, flags).
-//! * Tokens           – macOS Keychain (one generic-password item per issued client_id).
+//! * Tokens           – macOS Keychain in release builds (one generic-password item per issued
+//!   client_id, see keychain.rs). Debug builds keep them in `credentials/<client_id>.json` (0600)
+//!   instead and never call the keychain (#102).
 
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub const KEYCHAIN_SERVICE: &str = "io.github.konaito.fixstoragegui.siwc";
+#[cfg(all(target_os = "macos", not(debug_assertions)))]
+use super::keychain as secrets;
+#[cfg(debug_assertions)]
+use file_secrets as secrets;
+#[cfg(all(not(target_os = "macos"), not(debug_assertions)))]
+use unsupported as secrets;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HostFile {
@@ -138,17 +144,23 @@ impl Store {
     }
 
     pub fn load_credentials(&self, client_id: &str) -> Option<Credentials> {
-        let text = secret_get(&self.dir, client_id)?;
+        let text = secrets::get(&self.dir, client_id)?;
         serde_json::from_str(&text).ok()
     }
 
     pub fn save_credentials(&self, client_id: &str, c: &Credentials) -> Result<(), String> {
         let text = serde_json::to_string(c).map_err(|e| e.to_string())?;
-        secret_set(&self.dir, client_id, &text)
+        secrets::set(&self.dir, client_id, &text)
     }
 
     pub fn clear_credentials(&self, client_id: &str) -> Result<(), String> {
-        secret_delete(&self.dir, client_id)
+        secrets::delete(&self.dir, client_id)
+    }
+
+    /// Client ids that have stored tokens (keychain items in release builds, files in debug
+    /// builds). Reads names only, never the secrets.
+    pub fn stored_client_ids(&self) -> Result<Vec<String>, String> {
+        secrets::client_ids(&self.dir)
     }
 }
 
@@ -156,77 +168,197 @@ pub(crate) fn parse_accounts(text: &str) -> Result<AccountsFile, String> {
     serde_json::from_str(text).map_err(|e| e.to_string())
 }
 
-/// Client ids (keychain account names) of every item stored under [`KEYCHAIN_SERVICE`].
-/// Reads attributes only, never the secrets.
-#[cfg(target_os = "macos")]
-pub fn keychain_client_ids() -> Result<Vec<String>, String> {
-    use security_framework::item::{ItemClass, ItemSearchOptions, Limit};
-    const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
-    let found = match ItemSearchOptions::new()
-        .class(ItemClass::generic_password())
-        .service(KEYCHAIN_SERVICE)
-        .load_attributes(true)
-        .limit(Limit::All)
-        .search()
-    {
-        Ok(r) => r,
-        Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => return Ok(vec![]),
-        Err(e) => return Err(format!("キーチェーンを検索できません: {e}")),
-    };
-    let mut ids: Vec<String> = found
-        .iter()
-        .filter_map(|r| r.simplify_dict())
-        .filter(|d| d.get("svce").map(String::as_str) == Some(KEYCHAIN_SERVICE))
-        .filter_map(|d| d.get("acct").cloned())
-        .filter(|a| !a.is_empty())
-        .collect();
-    ids.sort();
-    ids.dedup();
-    Ok(ids)
-}
-#[cfg(not(target_os = "macos"))]
-pub fn keychain_client_ids() -> Result<Vec<String>, String> {
-    Ok(vec![])
-}
+/// Debug builds: one 0600 JSON file per client id under `<dir>/credentials/`. The ad-hoc signed
+/// debug binary changes its signature on every build, so keychain reads would prompt for the
+/// login password each time (#102).
+#[cfg(debug_assertions)]
+mod file_secrets {
+    use std::fs;
+    use std::path::{Path, PathBuf};
 
-#[cfg(target_os = "macos")]
-fn secret_get(_dir: &Path, client_id: &str) -> Option<String> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, client_id)
-        .ok()?
-        .get_password()
-        .ok()
-}
-#[cfg(target_os = "macos")]
-fn secret_set(_dir: &Path, client_id: &str, value: &str) -> Result<(), String> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, client_id)
-        .and_then(|e| e.set_password(value))
-        .map_err(|e| format!("キーチェーンに保存できません: {e}"))
-}
-#[cfg(target_os = "macos")]
-fn secret_delete(_dir: &Path, client_id: &str) -> Result<(), String> {
-    match keyring::Entry::new(KEYCHAIN_SERVICE, client_id).and_then(|e| e.delete_credential()) {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!("キーチェーンから削除できません: {e}")),
+    fn path(dir: &Path, client_id: &str) -> Result<PathBuf, String> {
+        let ok = !client_id.is_empty()
+            && client_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if !ok {
+            return Err(format!("client_id に使えない文字があります: {client_id:?}"));
+        }
+        Ok(dir.join("credentials").join(format!("{client_id}.json")))
+    }
+
+    pub fn client_ids(dir: &Path) -> Result<Vec<String>, String> {
+        let entries = match fs::read_dir(dir.join("credentials")) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+            Err(e) => return Err(format!("保存したトークンの一覧を読めません: {e}")),
+        };
+        let mut ids: Vec<String> = entries
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                let id = name.strip_suffix(".json")?.to_string();
+                path(dir, &id).ok().map(|_| id)
+            })
+            .collect();
+        ids.sort();
+        Ok(ids)
+    }
+
+    pub fn get(dir: &Path, client_id: &str) -> Option<String> {
+        fs::read_to_string(path(dir, client_id).ok()?).ok()
+    }
+
+    pub fn set(dir: &Path, client_id: &str, value: &str) -> Result<(), String> {
+        super::write_private(&path(dir, client_id)?, value.as_bytes())
+            .map_err(|e| format!("トークンを保存できません: {e}"))
+    }
+
+    pub fn delete(dir: &Path, client_id: &str) -> Result<(), String> {
+        match fs::remove_file(path(dir, client_id)?) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("トークンを削除できません: {e}")),
+        }
     }
 }
 
-// fix-storage-gui is macOS-only. These stubs only keep `cargo check` working on other systems.
-#[cfg(not(target_os = "macos"))]
-fn secret_get(_dir: &Path, _client_id: &str) -> Option<String> {
-    None
-}
-#[cfg(not(target_os = "macos"))]
-fn secret_set(_dir: &Path, _client_id: &str, _value: &str) -> Result<(), String> {
-    Err("このアプリは macOS 専用です（キーチェーンが必要です）".into())
-}
-#[cfg(not(target_os = "macos"))]
-fn secret_delete(_dir: &Path, _client_id: &str) -> Result<(), String> {
-    Ok(())
+// fix-storage-gui is macOS-only. These stubs only keep `cargo check --release` working on other
+// systems.
+#[cfg(all(not(target_os = "macos"), not(debug_assertions)))]
+mod unsupported {
+    use std::path::Path;
+
+    pub fn client_ids(_dir: &Path) -> Result<Vec<String>, String> {
+        Ok(vec![])
+    }
+    pub fn get(_dir: &Path, _client_id: &str) -> Option<String> {
+        None
+    }
+    pub fn set(_dir: &Path, _client_id: &str, _value: &str) -> Result<(), String> {
+        Err("このアプリは macOS 専用です（キーチェーンが必要です）".into())
+    }
+    pub fn delete(_dir: &Path, _client_id: &str) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every `.rs` file under `src/`, as (path relative to `src/`, text). Read at run time so the
+    /// keychain service name never ends up in the test binary.
+    fn sources() -> Vec<(String, String)> {
+        fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
+            for e in fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, root, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let rel = p.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+                    out.push((rel, fs::read_to_string(&p).unwrap()));
+                }
+            }
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut out = Vec::new();
+        walk(&root, &root, &mut out);
+        assert!(out.len() > 5, "no sources found under {}", root.display());
+        out
+    }
+
+    /// #102: the ad-hoc signed debug build must never touch the keychain (macOS asks for the login
+    /// password every time a rebuilt binary reads an item). All keychain calls live in
+    /// `siwc/keychain.rs`, and `siwc/mod.rs` compiles that module only into release builds.
+    #[test]
+    fn keychain_code_is_release_only() {
+        // Split so this test doesn't match itself.
+        let needles = [
+            ["keyring", "::"].concat(),
+            ["security", "_framework"].concat(),
+        ];
+        let keychain_file = Path::new("siwc").join("keychain.rs");
+        let keychain_file = keychain_file.to_string_lossy();
+        let mut outside = Vec::new();
+        for (path, text) in sources() {
+            if path == keychain_file {
+                continue;
+            }
+            for (i, line) in text.lines().enumerate() {
+                if needles.iter().any(|n| line.contains(n.as_str())) {
+                    outside.push(format!("{path}:{}: {}", i + 1, line.trim()));
+                }
+            }
+        }
+        assert!(
+            outside.is_empty(),
+            "keychain APIs used outside siwc/keychain.rs:\n{}",
+            outside.join("\n")
+        );
+        let (_, siwc_rs) = sources()
+            .into_iter()
+            .find(|(p, _)| Path::new(p) == Path::new("siwc").join("mod.rs"))
+            .unwrap();
+        let lines: Vec<&str> = siwc_rs.lines().map(str::trim).collect();
+        let decl = lines
+            .iter()
+            .position(|l| *l == "mod keychain;")
+            .expect("siwc/mod.rs must declare `mod keychain;`");
+        assert_eq!(
+            lines[decl - 1],
+            "#[cfg(all(target_os = \"macos\", not(debug_assertions)))]",
+            "`mod keychain;` must be compiled only into macOS release builds"
+        );
+    }
+
+    /// #102: debug builds keep tokens in 0600 files under `<dir>/credentials/`, and the orphan
+    /// cleanup lists those files. Never runs in release builds (it would use the keychain).
+    #[cfg(debug_assertions)]
+    #[test]
+    fn debug_build_keeps_tokens_in_private_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("fsg-store-files-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let s = Store::new(dir.clone());
+        assert!(s.stored_client_ids().unwrap().is_empty());
+        let c = Credentials {
+            id_token: "id".into(),
+            access_token: "at".into(),
+            refresh_token: Some("rt".into()),
+            token_type: "Bearer".into(),
+            expires_at: 2,
+            scopes: vec!["openid".into()],
+            saved_at: 1,
+        };
+        s.save_credentials("oaiapp_b", &c).unwrap();
+        s.save_credentials("oaiapp_a", &c).unwrap();
+        let file = dir.join("credentials").join("oaiapp_a.json");
+        let mode = fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        assert_eq!(
+            s.load_credentials("oaiapp_a")
+                .unwrap()
+                .refresh_token
+                .as_deref(),
+            Some("rt")
+        );
+        assert_eq!(s.stored_client_ids().unwrap(), vec!["oaiapp_a", "oaiapp_b"]);
+        s.clear_credentials("oaiapp_a").unwrap();
+        s.clear_credentials("oaiapp_a").unwrap();
+        assert!(s.load_credentials("oaiapp_a").is_none());
+        assert_eq!(s.stored_client_ids().unwrap(), vec!["oaiapp_b"]);
+        assert!(s.save_credentials("../oaiapp_x", &c).is_err());
+        assert!(s.load_credentials("../oaiapp_b").is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// #102: the debug build reads and writes its own folder, never the release app's `siwc`.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn debug_build_uses_its_own_data_dir() {
+        assert_eq!(super::super::DATA_DIR, "siwc-dev");
+    }
 
     #[test]
     fn host_id_is_stable_and_private() {
