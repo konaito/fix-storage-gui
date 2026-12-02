@@ -196,6 +196,38 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// #100: an item from the last scan's cache that is gone now is reported, never handed to the mover.
+    #[test]
+    fn gone_paths_never_reach_the_mover() {
+        use std::cell::RefCell;
+        let d = std::env::temp_dir().join(format!("fsg-trash-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Downloads")).unwrap();
+        let h = d.to_string_lossy().trim_end_matches('/').to_string();
+        let moved = RefCell::new(Vec::<String>::new());
+        let out = move_to_trash_with(
+            &[format!("{h}/Downloads/gone.dmg")],
+            &h,
+            |_, _, _| {},
+            |p| {
+                moved.borrow_mut().push(p.to_string());
+                Ok(())
+            },
+        );
+        assert!(moved.into_inner().is_empty());
+        assert!(!out[0].ok);
+        assert!(
+            out[0]
+                .error
+                .as_deref()
+                .unwrap_or("")
+                .starts_with("見つかりません"),
+            "{:?}",
+            out[0].error
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn bad_home_moves_nothing() {
         let d = std::env::temp_dir().join(format!("fsg-trash-home-{}", std::process::id()));

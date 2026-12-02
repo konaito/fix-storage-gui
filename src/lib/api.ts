@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CategoryId } from "../cli-core/categories";
+import type { LoadedCache, ScanCache } from "./scanCache";
 
 export interface ScanItem {
   path: string;
@@ -13,6 +14,8 @@ export interface ScanItem {
   blocked: string | null;
   /** Holds a file with more than one hard link (#34), so the Trash may free less than `size`. */
   shared: boolean;
+  /** Only on the last scan's cached items (#100): nothing is at `path` any more. Not a hard block. */
+  missing?: boolean;
 }
 
 export interface ScanResult {
@@ -110,6 +113,9 @@ export const api = {
   /** `scanId` is echoed in this scan's `scan-progress` events, so events from an earlier scan can be ignored. */
   scan: (folder: string | null, minSize: number, scanId: number) => invoke<ScanResult>("scan", { folder, minSize, scanId }),
   cancelScan: () => invoke<void>("cancel_scan"),
+  /** The last scan's result, or null (#100). Rust checks the hard blocks again and marks gone items. */
+  scanCacheLoad: () => invoke<LoadedCache | null>("scan_cache_load"),
+  scanCacheSave: (cache: ScanCache) => invoke<void>("scan_cache_save", { cache }),
   previewItem: (path: string) => invoke<PreviewResult>("preview_item", { path }),
   cancelPreview: () => invoke<void>("cancel_preview"),
   moveToTrash: (paths: string[]) => invoke<TrashOutcome[]>("move_to_trash", { paths }),

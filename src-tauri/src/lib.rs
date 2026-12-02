@@ -9,6 +9,7 @@ mod preview;
 mod roots;
 mod safety;
 mod scan;
+mod scan_cache;
 mod siwc;
 mod trash;
 
@@ -24,6 +25,8 @@ struct AppState {
     scan_cancel: Mutex<Option<Arc<AtomicBool>>>,
     /// Generation of the latest preview request; older requests stop when it changes.
     preview_gen: Arc<std::sync::atomic::AtomicU64>,
+    /// The app data folder; the last scan's result is kept here (#100).
+    data_dir: std::path::PathBuf,
 }
 
 /// The home folder: $HOME, or the account's home from the user database when $HOME is unset.
@@ -126,6 +129,28 @@ async fn scan(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The last scan's result, or None (#100). Hard blocks are checked again and gone items marked.
+#[tauri::command]
+async fn scan_cache_load(state: State<'_, AppState>) -> Result<Option<scan_cache::Loaded>, String> {
+    let dir = state.data_dir.clone();
+    let h = home()?;
+    tauri::async_runtime::spawn_blocking(move || scan_cache::load(&dir, &h))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Keeps a scan's result (metadata and AI verdicts only) for the next launch (#100).
+#[tauri::command]
+async fn scan_cache_save(
+    state: State<'_, AppState>,
+    cache: scan_cache::ScanCache,
+) -> Result<(), String> {
+    let dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || scan_cache::save(&dir, &cache))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Local-only preview for the detail panel (never sent to the AI). Supersedes any earlier request.
@@ -392,8 +417,8 @@ pub fn run() {
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
             app_menu::install(app)?;
-            let dir = app.path().app_data_dir()?.join(siwc::DATA_DIR);
-            let siwc = siwc::Siwc::new(dir);
+            let data_dir = app.path().app_data_dir()?;
+            let siwc = siwc::Siwc::new(data_dir.join(siwc::DATA_DIR));
             // Keychain items that accounts.json doesn't know: picked here, before any sign-in can
             // store a new item, then revoked and deleted in the background. A broken accounts.json
             // skips this (status() reports it) instead of treating every item as orphaned.
@@ -405,6 +430,7 @@ pub fn run() {
                 siwc,
                 scan_cancel: Mutex::new(None),
                 preview_gen: Default::default(),
+                data_dir,
             });
             if !orphans.is_empty() {
                 let handle = app.handle().clone();
@@ -422,6 +448,8 @@ pub fn run() {
             env_info,
             scan,
             cancel_scan,
+            scan_cache_load,
+            scan_cache_save,
             preview_item,
             cancel_preview,
             move_to_trash,

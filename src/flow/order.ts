@@ -11,9 +11,9 @@ import { squarify, type Rect, type TreemapTile } from "./treemap";
  */
 export type SortMode = "recommended" | "size";
 
-export const BUCKET_ORDER: Bucket[] = ["safe", "caution", "pending", "keep", "locked"];
+export const BUCKET_ORDER: Bucket[] = ["safe", "caution", "pending", "keep", "locked", "missing"];
 /** Groups that can't be selected go into the short band at the bottom in recommended mode. */
-const BAND: Bucket[] = ["pending", "keep", "locked"];
+const BAND: Bucket[] = ["pending", "keep", "locked", "missing"];
 
 export interface Sizable {
   path: string;

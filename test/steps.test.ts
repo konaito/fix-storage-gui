@@ -248,3 +248,37 @@ describe("signed-in users: AI judgement comes before the list (#12)", () => {
     expect(backTarget(run([{ type: "go", to: "ai", selected: 0 }], scanned))).toBe("review");
   });
 });
+
+describe("restoring the last scan (#100)", () => {
+  const ai = run([{ type: "mode", aiFirst: true, aiTargets: 0 }]);
+
+  it("opens the cached list right away, also for AI users with unjudged items", () => {
+    const s = run([{ type: "restore", aiJudged: 0, ruleOnly: false }], ai);
+    expect(s).toMatchObject({ step: "review", hasScan: true, aiDone: false, aiSettled: true, ruleOnly: false });
+    expect(canGo(s, "review", 0)).toBe(true);
+    expect(canGo(s, "ai", 0)).toBe(true);
+    const judged = run([{ type: "restore", aiJudged: 3, ruleOnly: true }]);
+    expect(judged).toMatchObject({ step: "review", aiDone: true, ruleOnly: true });
+  });
+
+  it("is ignored once a scan has started or finished", () => {
+    const busy = run([{ type: "scanStart" }, { type: "restore", aiJudged: 1, ruleOnly: false }]);
+    expect(busy).toMatchObject({ step: "scanning", busy: "scan", hasScan: false });
+    const after = run([{ type: "restore", aiJudged: 1, ruleOnly: false }], scanned);
+    expect(after).toBe(scanned);
+  });
+
+  it("turning AI on after the restore sends an unjudged list to the AI step, like any list", () => {
+    const s = run([{ type: "restore", aiJudged: 0, ruleOnly: false }, { type: "mode", aiFirst: true, aiTargets: 4 }]);
+    expect(s).toMatchObject({ step: "ai", aiSettled: false });
+    const judged = run([{ type: "restore", aiJudged: 2, ruleOnly: false }, { type: "mode", aiFirst: true, aiTargets: 4 }]);
+    expect(judged).toMatchObject({ step: "review", aiSettled: true });
+  });
+
+  it("a rescan whose items were all judged before opens the list with the AI verdicts", () => {
+    const s = run([{ type: "scanStart" }, { type: "scanEnd", ok: true, aiTargets: 0, aiJudged: 5 }], ai);
+    expect(s).toMatchObject({ step: "review", aiDone: true, aiSettled: true });
+    const some = run([{ type: "scanStart" }, { type: "scanEnd", ok: true, aiTargets: 2, aiJudged: 5 }], ai);
+    expect(some).toMatchObject({ step: "ai", aiDone: true, aiSettled: false });
+  });
+});

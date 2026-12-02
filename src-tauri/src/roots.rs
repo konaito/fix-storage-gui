@@ -1,9 +1,9 @@
 //! Folders the scan measures and the category each counts toward.
 //! Ported from fix-storage `src/core/categories.ts` `roots()` (MIT, (c) 2026 the fix-storage authors).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CategoryId {
     Apps,

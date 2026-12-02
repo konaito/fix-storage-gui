@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { sortRows, type SortMode } from "../../flow/order";
 import { stepNo } from "../../flow/steps";
 import { applyFilter, summarize, type Filter } from "../../flow/progress";
-import { agoJa, formatBytes, isoDate } from "../../lib/format";
+import { agoJa, formatBytes, isoDate, isoDateTime } from "../../lib/format";
 import { AI_VERDICT_JA, BUCKET_JA, CATEGORY_JA, CLI_VERDICT_JA, SHARED_JA, SHARED_NOTE_JA, sourceJa, verdictClass, verdictJa, whyNotSelectable } from "../../lib/labels";
 import type { Row } from "../../lib/rows";
 import { selectable } from "../../safety/merge";
@@ -19,6 +19,8 @@ interface Props {
   target: Target;
   denied: string[];
   partial: boolean;
+  /** The list is the last launch's result (#100): when that scan finished, and how many items are gone since. */
+  cached: { at: number; missing: number } | null;
   aiDone: boolean;
   /** The user uses AI judgement, so the list comes after the AI step (#12). */
   aiFirst: boolean;
@@ -119,6 +121,18 @@ export function ReviewStep(p: Props) {
       </div>
 
       {p.partial && <div className="notice">スキャンを途中で中止したため、途中までの結果です。</div>}
+      {p.cached && (
+        <div className="notice" role="status">
+          <span>
+            前回のスキャン（{isoDateTime(p.cached.at)}）の結果です。今のファイルとは違うことがあります。
+            {p.cached.missing > 0 && `うち ${p.cached.missing} 件は見つからなくなったため選べません。`}
+            ゴミ箱へ移す直前に、もう一度存在と保護を確かめます。
+          </span>
+          <button type="button" className="link" onClick={p.onRescan}>
+            今すぐスキャンし直す
+          </button>
+        </div>
+      )}
 
       {p.rows.length === 0 ? (
         <div className="empty">
@@ -143,7 +157,7 @@ export function ReviewStep(p: Props) {
               </ul>
             </details>
           )}
-          <div className={`stats tight ${sum.pending.count > 0 ? "six" : ""}`}>
+          <div className={`stats tight ${["", "six", "seven"][(sum.pending.count > 0 ? 1 : 0) + (sum.missing.count > 0 ? 1 : 0)]}`}>
             <button type="button" className={`stat ${filter === "all" ? "on" : ""}`} onClick={() => setFilter("all")}>
               <span className="stat-label">見つかった項目</span>
               <span className="stat-line">
@@ -151,7 +165,7 @@ export function ReviewStep(p: Props) {
                 <span className="stat-sub">{formatBytes(sum.all.size)}</span>
               </span>
             </button>
-            {(["safe", "caution", "keep", "locked", "pending"] as const).filter((b) => b !== "pending" || sum.pending.count > 0).map((b) => (
+            {(["safe", "caution", "keep", "locked", "pending", "missing"] as const).filter((b) => (b !== "pending" && b !== "missing") || sum[b].count > 0).map((b) => (
               <button type="button" key={b} className={`stat ${b} ${filter === b ? "on" : ""}`} onClick={() => setFilter(b)}>
                 <span className="stat-label">{BUCKET_JA[b]}</span>
                 <span className="stat-line">
@@ -257,7 +271,7 @@ export function ReviewStep(p: Props) {
                         </td>
                         <td className="name">
                           <div className="name-main">
-                            <span aria-hidden="true">{r.final.locked ? "🔒" : r.dir ? "📁" : "📄"}</span> {r.name}
+                            <span aria-hidden="true">{r.final.locked && r.final.source !== "missing" ? "🔒" : r.dir ? "📁" : "📄"}</span> {r.name}
                           </div>
                           <div className="muted tiny path">
                             <span className="cat">{CATEGORY_JA[r.category]}</span>
@@ -291,10 +305,13 @@ export function ReviewStep(p: Props) {
                           {r.final.reason && <div className="tiny">{r.final.reason}</div>}
                         </td>
                         <td className="actions">
-                          <button type="button" className="link" onClick={() => p.onReveal(r.path)}>
-                            Finder
-                          </button>
-                          {r.dir && (
+                          {/* A gone item (#100) has nothing to show in Finder or to open. */}
+                          {!r.missing && (
+                            <button type="button" className="link" onClick={() => p.onReveal(r.path)}>
+                              Finder
+                            </button>
+                          )}
+                          {r.dir && !r.missing && (
                             <button type="button" className="link" onClick={() => p.onDrill(r.path)}>
                               中を見る
                             </button>
