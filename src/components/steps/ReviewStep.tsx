@@ -225,6 +225,7 @@ export function ReviewStep(p: Props) {
               rows={shown}
               allRows={p.rows}
               disk={p.disk}
+              fromCache={!!p.cached}
               focus={focus}
               onFocus={setFocus}
               selected={p.selected}

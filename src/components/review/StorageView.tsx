@@ -14,6 +14,8 @@ interface Props {
   /** Every row of the scan; the disk bar. */
   allRows: Row[];
   disk: { total: number; available: number } | null;
+  /** The list (and the disk numbers) came from the last launch's cache (#100). */
+  fromCache: boolean;
   focus: string | null;
   onFocus: (path: string) => void;
   selected: Set<string>;
@@ -71,7 +73,7 @@ export function StorageView(p: Props) {
   }, []);
 
   const diskLabel = p.disk
-    ? `使用済み: ${formatBytes(bar.used)} / ${formatBytes(bar.total)}（空き ${formatBytes(bar.free ?? 0)}）`
+    ? `使用済み: ${formatBytes(bar.used)} / ${formatBytes(bar.total)}（空き ${formatBytes(bar.free ?? 0)}${p.fromCache ? "、前回のスキャン時点" : ""}）`
     : `見つかった項目の合計: ${formatBytes(bar.listed)}`;
 
   return (
