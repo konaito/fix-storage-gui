@@ -92,7 +92,7 @@ export function InfoPanel({ row, home, selected, onToggle, onDrill, onReveal }: 
       <label className={`trash-toggle ${can ? "" : "disabled"} ${selected && can ? "on" : ""}`}>
         <input type="checkbox" checked={selected && can} disabled={!can} onChange={() => onToggle(row.path)} />
         <span>
-          <strong>{can ? (selected ? "ゴミ箱の候補に入っています" : "ゴミ箱の候補に入れる") : "🔒 選べません"}</strong>
+          <strong>{can ? (selected ? "ゴミ箱の候補に入っています" : "ゴミ箱の候補に入れる") : row.missing ? "見つからないため選べません" : "🔒 選べません"}</strong>
           {!can && lockedWhy && <span className="muted tiny block">{lockedWhy}</span>}
         </span>
       </label>
@@ -207,16 +207,19 @@ export function InfoPanel({ row, home, selected, onToggle, onDrill, onReveal }: 
         </div>
       </details>
 
-      <div className="info-actions">
-        <button type="button" onClick={() => onReveal(row.path)}>
-          Finder で表示
-        </button>
-        {row.dir && (
-          <button type="button" onClick={() => onDrill(row.path)}>
-            中を見る →
+      {/* A gone item (#100) has nothing to show in Finder or to open. */}
+      {!row.missing && (
+        <div className="info-actions">
+          <button type="button" onClick={() => onReveal(row.path)}>
+            Finder で表示
           </button>
-        )}
-      </div>
+          {row.dir && (
+            <button type="button" onClick={() => onDrill(row.path)}>
+              中を見る →
+            </button>
+          )}
+        </div>
+      )}
     </aside>
   );
 }

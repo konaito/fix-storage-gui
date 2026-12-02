@@ -88,7 +88,7 @@ export function Treemap({ rows, mode, focus, selected, onFocus, onToggle, onDril
               aria-current={focus === r.path ? "true" : undefined}
               tabIndex={t.id === tabStop ? 0 : -1}
               aria-label={`${r.name}、${formatBytes(r.size)}、${BUCKET_JA[t.bucket]}${t.selectable ? "" : "、選べません"}`}
-              title={`${r.path}\n${formatBytes(r.size)}・${BUCKET_JA[t.bucket]}${t.selectable ? "" : "（選べません）"}${r.dir ? "\nダブルクリックで中を見る" : ""}`}
+              title={`${r.path}\n${formatBytes(r.size)}・${BUCKET_JA[t.bucket]}${t.selectable ? "" : "（選べません）"}${r.dir && !r.missing ? "\nダブルクリックで中を見る" : ""}`}
               className={`tile ${t.bucket} ${focus === r.path ? "focus" : ""} ${on ? "on" : ""}`}
               style={{ left: t.x + GAP / 2, top: t.y + GAP / 2, width: w, height: h }}
               onFocus={() => onFocus(r.path)}
@@ -98,7 +98,7 @@ export function Treemap({ rows, mode, focus, selected, onFocus, onToggle, onDril
                 if (e.detail === 0 && t.selectable) onToggle(r.path);
                 else onFocus(r.path);
               }}
-              onDoubleClick={() => r.dir && onDrill(r.path)}
+              onDoubleClick={() => r.dir && !r.missing && onDrill(r.path)}
               onKeyDown={(e) => {
                 const a = tileKeyAction(e.key);
                 if (!a || e.altKey || e.ctrlKey || e.metaKey) return;

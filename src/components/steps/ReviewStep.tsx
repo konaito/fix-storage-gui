@@ -305,10 +305,13 @@ export function ReviewStep(p: Props) {
                           {r.final.reason && <div className="tiny">{r.final.reason}</div>}
                         </td>
                         <td className="actions">
-                          <button type="button" className="link" onClick={() => p.onReveal(r.path)}>
-                            Finder
-                          </button>
-                          {r.dir && (
+                          {/* A gone item (#100) has nothing to show in Finder or to open. */}
+                          {!r.missing && (
+                            <button type="button" className="link" onClick={() => p.onReveal(r.path)}>
+                              Finder
+                            </button>
+                          )}
+                          {r.dir && !r.missing && (
                             <button type="button" className="link" onClick={() => p.onDrill(r.path)}>
                               中を見る
                             </button>
