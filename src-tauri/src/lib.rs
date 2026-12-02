@@ -418,7 +418,7 @@ pub fn run() {
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
             app_menu::install(app)?;
             let data_dir = app.path().app_data_dir()?;
-            let siwc = siwc::Siwc::new(data_dir.join("siwc"));
+            let siwc = siwc::Siwc::new(data_dir.join(siwc::DATA_DIR));
             // Keychain items that accounts.json doesn't know: picked here, before any sign-in can
             // store a new item, then revoked and deleted in the background. A broken accounts.json
             // skips this (status() reports it) instead of treating every item as orphaned.

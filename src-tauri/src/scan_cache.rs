@@ -1,7 +1,7 @@
 //! The last scan's result, kept in the app data folder so the list can be shown right after
 //! launch, before a new scan (#100).
 //!
-//! * `scan-cache.json` – metadata only: the same fields a scan returns (path, name, size, dates,
+//! * `scan-cache.json` (`scan-cache-dev.json` in a debug build) – metadata only: the same fields a scan returns (path, name, size, dates,
 //!   category, hard block, hard-link flag) plus the AI's verdict and reason per item. No file
 //!   contents, no tokens. Written atomically with 0600 permissions, like `accounts.json`.
 //! * Only typed fields are stored: anything else the window sends is dropped by serde.
@@ -18,7 +18,13 @@ use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 
-pub const FILE: &str = "scan-cache.json";
+/// A debug build (`tauri dev`) keeps its own file, like `siwc::DATA_DIR`, so it never shows or
+/// replaces the release app's last scan (#102).
+pub const FILE: &str = if cfg!(debug_assertions) {
+    "scan-cache-dev.json"
+} else {
+    "scan-cache.json"
+};
 /// Bump when the stored shape changes; other versions read as "no cache".
 pub const VERSION: u32 = 1;
 /// A scan returns at most 400 items; this only keeps a bad caller from writing a huge file.
